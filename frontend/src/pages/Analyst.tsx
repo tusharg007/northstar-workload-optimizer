@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Bot, Check, ChevronDown, ChevronUp, Clock, Loader2, Send, ShieldCheck, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { BellRing, Bot, Check, FileSpreadsheet, ChevronDown, ChevronUp, Clock, Loader2, Send, ShieldCheck, ThumbsDown, ThumbsUp } from 'lucide-react';
 import {
   AnalystAnswer,
   AnalystJob,
@@ -15,6 +15,14 @@ import {
   startJob,
   verifyRun,
   RunVerification,
+  AnalystAlert,
+  AnalystMonitor,
+  AnalystReport,
+  csvUrl,
+  getAlerts,
+  getMonitors,
+  getReports,
+  sendToSpreadsheet,
 } from '../lib/analyst';
 
 const EXAMPLES = [
@@ -80,7 +88,7 @@ function ResultTable({ columns, rows }: { columns: string[]; rows: unknown[][] }
   );
 }
 
-function AnswerCard({ answer, onMemoryChanged }: { answer: AnalystAnswer; onMemoryChanged: () => void }) {
+function AnswerCard({ answer, onMemoryChanged, onSheetSaved }: { answer: AnalystAnswer; onMemoryChanged: () => void; onSheetSaved: () => void }) {
   const [showDetails, setShowDetails] = useState(false);
   const [correcting, setCorrecting] = useState(false);
   const [correction, setCorrection] = useState('');
@@ -165,6 +173,74 @@ function AnswerCard({ answer, onMemoryChanged }: { answer: AnalystAnswer; onMemo
           )}
         </div>
       )}
+      {answer.sql && <SpreadsheetControls answer={answer} onSaved={onSheetSaved} />}
+    </div>
+  );
+}
+
+function SpreadsheetControls({ answer, onSaved }: { answer: AnalystAnswer; onSaved: () => void }) {
+  const [sheet, setSheet] = useState('');
+  const [keep, setKeep] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+
+  const send = async () => {
+    setBusy(true);
+    try {
+      const result = await sendToSpreadsheet(answer.run_id, sheet, keep, answer.scope);
+      onSaved();
+      setDone(`n8n wrote ${result.receipt.rows} rows to ${result.receipt.file ?? result.receipt.sheet}${keep ? '; it will keep this sheet updated.' : '.'}`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
+      <FileSpreadsheet className="h-4 w-4 text-gray-500" />
+      <input className="w-56 rounded-lg border border-gray-300 bg-transparent px-2 py-1.5 text-sm dark:border-gray-700" placeholder="Sheet name, e.g. spend_by_department" value={sheet} onChange={(e) => setSheet(e.target.value)} />
+      <label className="flex items-center gap-1 text-sm text-gray-600 dark:text-gray-300">
+        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep updated
+      </label>
+      <button className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-gray-700" disabled={busy || sheet.trim().length < 1} onClick={send}>Send to spreadsheet</button>
+      <a className="text-sm text-blue-600 dark:text-blue-400" href={csvUrl(answer.run_id)}>Download CSV</a>
+      {done && <span className="text-sm text-green-700 dark:text-green-400">{done}</span>}
+    </div>
+  );
+}
+
+function MonitorsPanel() {
+  const [monitors, setMonitors] = useState<AnalystMonitor[]>([]);
+  const [alerts, setAlerts] = useState<AnalystAlert[]>([]);
+  const [reports, setReports] = useState<AnalystReport[]>([]);
+
+  useEffect(() => {
+    getMonitors().then(setMonitors).catch(() => undefined);
+    getAlerts().then(setAlerts).catch(() => undefined);
+    getReports().then(setReports).catch(() => undefined);
+  }, []);
+
+  return (
+    <div className={card}>
+      <h2 className="mb-1 flex items-center gap-2 font-medium text-gray-900 dark:text-gray-100"><BellRing className="h-4 w-4" /> Monitors and spreadsheets</h2>
+      <p className={`${muted} mb-3`}>An n8n schedule runs these checks every 15 minutes (guarded SQL against a threshold, no model) and rewrites every kept spreadsheet in exports/analyst.</p>
+      <ul className="mb-3 space-y-1 text-sm">
+        {monitors.map((m) => (
+          <li key={m.monitor_id} className="flex items-center justify-between gap-3">
+            <span className="text-gray-800 dark:text-gray-200">{m.name}</span>
+            <span className={m.last_status === 'ALERT' ? 'font-medium text-red-700 dark:text-red-400' : muted}>
+              {m.last_status ?? 'not run yet'}{m.last_value !== null ? ` · ${m.last_value}` : ''}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {alerts.length > 0 && (
+        <div className="mb-3 space-y-1 text-sm">
+          {alerts.slice(0, 5).map((a) => <p key={a.alert_id} className="text-red-700 dark:text-red-400">{a.message}</p>)}
+        </div>
+      )}
+      <p className={muted}>Kept spreadsheets: {reports.length ? reports.map((r) => `${r.sheet}.xlsx`).join(', ') : 'none yet'}</p>
     </div>
   );
 }
@@ -180,6 +256,7 @@ export default function Analyst() {
   const [memory, setMemory] = useState<AnalystMemoryItem[]>([]);
   const [definition, setDefinition] = useState('');
   const [openJob, setOpenJob] = useState<AnalystJob | null>(null);
+  const [panelKey, setPanelKey] = useState(0);
 
   const refreshMemory = useCallback(() => { getMemory().then(setMemory).catch(() => undefined); }, []);
   const refreshJobs = useCallback(() => { getJobs().then(setJobs).catch(() => undefined); }, []);
@@ -254,7 +331,7 @@ export default function Analyst() {
         </div>
       </div>
 
-      {answer && <AnswerCard answer={answer} onMemoryChanged={refreshMemory} />}
+      {answer && <AnswerCard answer={answer} onMemoryChanged={refreshMemory} onSheetSaved={() => setPanelKey((k) => k + 1)} />}
 
       {jobs.length > 0 && (
         <div className={card}>
@@ -278,6 +355,8 @@ export default function Analyst() {
           )}
         </div>
       )}
+
+      <MonitorsPanel key={panelKey} />
 
       <div className={card}>
         <h2 className="mb-1 font-medium text-gray-900 dark:text-gray-100">Team memory</h2>

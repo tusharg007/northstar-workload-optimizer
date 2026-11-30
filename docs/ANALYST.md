@@ -4,7 +4,7 @@ A data-analyst agent for North Star's expense data. A user asks a question in pl
 
 ![Analyst demo](assets/analyst-demo.gif)
 
-The demo (30 s, real model, real data): without memory the agent sums every status for "spend" ($120,321.40); after one correction it answers with approved claims only ($62,527.82), then shows the hash-chained audit check, a chart from the sandbox, a Marketing-scoped user seeing only Marketing, and a background job.
+The demo (36 s, real model, real data): without memory the agent sums every status for "spend" ($120,321.40); after one correction it answers with approved claims only ($62,527.82), then shows the hash-chained audit check, a chart from the sandbox, a Marketing-scoped user seeing only Marketing, a background job, and n8n writing and refreshing spreadsheets.
 
 ## Why it exists
 
@@ -83,6 +83,10 @@ Thumbs-up on an answer stores its SQL as a verified query; thumbs-down with a co
 | `POST /api/analyst/runs/{id}/feedback` | `correct` or `incorrect` with a correction |
 | `GET/POST /api/analyst/memory` | List memory; add a business definition |
 | `GET /api/analyst/catalog` | Scopes and the views the agent can query |
+| `POST /api/analyst/runs/{id}/spreadsheet` | Save a run as a report and have n8n write it to a sheet |
+| `GET /api/analyst/runs/{id}/export.csv` | CSV download of a run's result |
+| `GET /api/analyst/reports`, `/monitors`, `/alerts`; `POST /api/analyst/monitors` | Kept sheets, monitors and alerts |
+| `POST /api/internal/analyst/refresh` | Called by the n8n schedule: evaluate monitors and rewrite kept sheets |
 
 ## Evaluation
 
@@ -118,9 +122,36 @@ curl.exe -X POST http://127.0.0.1:8000/api/analyst/ask `
 
 Set `GROQ_API_KEY` in `.env` first. `NORTHSTAR_ANALYST_DB_PASSWORD` must be set (see `.env.example`).
 
+## Spreadsheets through n8n
+
+Results leave the API through connectors. The API computes every table (guarded SQL, caller scope); the connector only delivers it.
+
+```mermaid
+flowchart LR
+    UI["Send to spreadsheet<br/>(keep updated)"] --> API["POST /api/analyst/runs/{id}/spreadsheet"]
+    API -->|"re-runs the stored SQL<br/>in the run's scope"| WH[("analytics views")]
+    API -->|"POST table"| WF["n8n workflow 32<br/>Analyst Spreadsheet Connector"]
+    WF --> XLSX["exports/analyst/&lt;sheet&gt;.xlsx"]
+    SCHED["n8n schedule<br/>every 15 min"] -->|"POST /api/internal/analyst/refresh"| API
+    API -->|"monitors, kept reports,<br/>alert log"| WF
+```
+
+- **On demand:** `POST /api/analyst/runs/{id}/spreadsheet` with a sheet name saves the run as a report and has n8n write it. With `keep_updated`, the schedule rewrites it every 15 minutes from the latest data.
+- **Scheduled:** workflow 32's schedule calls `POST /api/internal/analyst/refresh`. The API answers `202` first and then sends each sheet back to the workflow's webhook; answering first avoids a deadlock under n8n's one-execution-at-a-time production limit.
+- **Receipts:** the workflow answers only after its file node succeeds, and the API treats a reply without a written-file receipt as a failure. (This caught a real bug: Excel limits sheet tab names to 31 characters.)
+- **Other destinations:** `GET /api/analyst/runs/{id}/export.csv` downloads a CSV. To write to Google Sheets, connect a Google credential in n8n and replace the workflow's two file nodes with a Google Sheets node; the API side does not change.
+
+## Monitors and alerts
+
+A monitor is guarded SQL that returns one number, a comparison and a threshold. It is evaluated on the n8n schedule, with no model involved, so alerting is predictable and auditable. An alert is recorded once, when the monitor first crosses its threshold, and the alert log is written to the `analyst_alerts` sheet. Two demo monitors are seeded: escalated claims above 250 (currently alerting at 270) and slow-approval share above 20% (13.3%). `POST /api/analyst/monitors` adds one; its SQL is checked by the guard when it is created.
+
+## Identity and MCP
+
+- **Tokens:** set `NORTHSTAR_ANALYST_TOKENS='{"<token>": "all", "<token>": "Marketing"}'` and every analyst call needs `Authorization: Bearer <token>`; the scope comes from the token and the scope header is ignored. Without tokens (local development) the `X-Northstar-Scope` header is used. Runs, jobs, reports and alerts are only visible to callers whose scope covers them.
+- **MCP:** the governed MCP server exposes `ask_analyst`. It calls the API like every other MCP tool, and its scope is server configuration (`NORTHSTAR_ANALYST_MCP_TOKEN` or `NORTHSTAR_ANALYST_MCP_SCOPE`), never a tool argument.
+
 ## Not built yet
 
-- `ask_analyst` MCP tool, so other agents can use the analyst through the governed MCP server.
-- Pluggable connectors (CSV through DuckDB, Google Sheets, Notion) behind one interface; today there is one warehouse connector.
-- Proactive monitors that run saved questions on a schedule and alert through the existing outbox.
-- Embedding-based memory recall and per-user roles.
+- Embedding-based memory recall.
+- A Google Sheets or Notion destination wired by default (both need the user's own credential connected in n8n).
+- A full identity provider; tokens are a static mapping in configuration.

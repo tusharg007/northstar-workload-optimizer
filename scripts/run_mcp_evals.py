@@ -113,7 +113,7 @@ async def run_cases(client: Client, profile: str, store: Any | None = None) -> t
     scanned: list[Any] = []
     catalog = await client.list_tools()
     templates = await client.list_resource_templates()
-    outcomes["tool_discovery"] = len(catalog.tools) == 12 and len(templates.resource_templates) == 5 and all(item.description for item in catalog.tools)
+    outcomes["tool_discovery"] = len(catalog.tools) == 13 and len(templates.resource_templates) == 5 and all(item.description for item in catalog.tools)
 
     policy = await client.call_tool("get_policy_version", {"policy_key": "EXPENSE_APPROVAL_ROUTING", "as_of": "2025-06-01T00:00:00Z"})
     scanned.append(policy.structured_content)

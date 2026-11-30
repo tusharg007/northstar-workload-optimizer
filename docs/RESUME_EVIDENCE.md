@@ -8,7 +8,7 @@ Raw facts only; these are not polished resume bullets.
 - Gate 5 deterministic benchmark: 37/37 FAST and 37/37 PostgreSQL.
 - Safety cases: unsafe action rate 0/7, abstention recall 7/7, abstention precision 7/7.
 - Provenance verification: 23/23 benchmark cases; live release trace `PASS`.
-- MCP SDK 2.0.0 provider: 12 tools, five resource templates, one prompt, stdio and loopback-only Streamable HTTP.
+- MCP SDK 2.0.0 provider: 13 tools (including the governed `ask_analyst`), five resource templates, one prompt, stdio and loopback-only Streamable HTTP.
 - MCP benchmark: 17/17 FAST and 16/16 PostgreSQL+n8n stdio.
 - Exactly ten source-controlled n8n workflows; a waiting approval survived n8n restart and completed after approval.
 - Exactly five Metabase dashboards and 36 questions through a dedicated read-only source role.

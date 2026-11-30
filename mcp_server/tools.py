@@ -21,6 +21,7 @@ Limit = Annotated[int, Field(ge=1, le=100)]
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 SUBMIT = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True)
+ANALYST = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=False, openWorldHint=True)
 APPROVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=True)
 logger = logging.getLogger("northstar.mcp.tools")
 
@@ -129,6 +130,11 @@ def register_tools(server: MCPServer) -> None:
     def get_expense_lineage(expense_id: ReadKey) -> dict[str, Any]:
         """READ: return a timestamped sequence built only from persisted workflow, provenance, approval and outbox records."""
         return _observed("get_expense_lineage", lambda: adapter.expense_lineage(expense_id))
+
+    @server.tool(annotations=ANALYST, structured_output=True)
+    def ask_analyst(question: Annotated[str, Field(min_length=3, max_length=500)]) -> dict[str, Any]:
+        """READ: ask the governed data analyst a question about expense data; it answers with read-only, row-capped SQL over scoped views and returns the SQL, up to 20 rows and an audit hash. The data scope is fixed by server configuration."""
+        return _observed("ask_analyst", lambda: adapter.ask_analyst(question))
 
     @server.tool(annotations=READ_ONLY, structured_output=True)
     def verify_decision_provenance(expense_id: ReadKey | None = None, provenance_id: ReadKey | None = None) -> dict[str, Any]:

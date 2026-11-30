@@ -26,7 +26,7 @@
 - [Services & Ports](#services--ports)
 - [Frontend Pages](#frontend-pages)
 - [Analyst Agent](#analyst-agent)
-- [n8n Workflows (13)](#n8n-workflows)
+- [n8n Workflows (14)](#n8n-workflows)
 - [AI Sub-Agents](#ai-sub-agents)
 - [Multi-Channel Notifications](#multi-channel-notifications)
 - [API Reference](#api-reference)
@@ -54,7 +54,7 @@ North Star is a full-stack expense approval automation platform built to demonst
 - **Governed context** — Versioned, certified policy documents and business terms with temporal "as-of" resolution.
 - **Professional React UI** — shadcn/ui design system, TanStack Table, dark mode, skeleton loaders, toast notifications, analytics charts.
 - **Transactional outbox** — Distributed PostgreSQL leases (`SELECT FOR UPDATE SKIP LOCKED`), exponential backoff retries, and Dead Letter Queue with operator replay.
-- **Model Context Protocol (MCP)** — 12 typed tools, 5 resources, and 1 prompt for governed AI agent integration.
+- **Model Context Protocol (MCP)** — 13 typed tools (including `ask_analyst`), 5 resources, and 1 prompt for governed AI agent integration.
 
 ---
 
@@ -92,7 +92,7 @@ The deterministic evals measure policy, routing, provenance, MCP contracts, and 
                │ /api/*               │ /webhook/*
                ▼                      ▼
 ┌─────────────────────────┐    ┌───────────────────────────────────────┐
-│   FastAPI (Python)      │◄───│         n8n Workflows (13)            │
+│   FastAPI (Python)      │◄───│         n8n Workflows (14)            │
 │   localhost:8000        │    │         localhost:5679                 │
 │                         │    │                                       │
 │ • Validation            │    │  01 Expense Intake                    │
@@ -194,11 +194,11 @@ Dashboard updates in <1s (SSE push), provenance hash verifiable ✅
 |---|---|
 | **Frontend** | React 18, TypeScript 5.6, Vite 6, Tailwind CSS 3, shadcn/ui (Radix), TanStack Table v8, Recharts, Sonner, Lucide React |
 | **API** | FastAPI (Python 3.13), Pydantic v2, Uvicorn, SSE streaming |
-| **Orchestration** | n8n 2.22.6 (self-hosted, 13 workflows including 3 AI sub-agents) |
+| **Orchestration** | n8n 2.22.6 (self-hosted, 14 workflows including 3 AI sub-agents and the analyst spreadsheet connector) |
 | **Database** | PostgreSQL 16, Alembic migrations, observability SQL views |
 | **Notifications** | Resend (Email), Slack Incoming Webhooks (Block Kit), Jinja2 HTML templates |
 | **Analytics** | Metabase (36 questions, 5 dashboards), Recharts frontend analytics |
-| **MCP Interface** | Python MCP SDK 2.0; 12 tools, 5 resources, 1 prompt |
+| **MCP Interface** | Python MCP SDK 2.0; 13 tools, 5 resources, 1 prompt |
 | **AI Integration** | Groq (`openai/gpt-oss-20b`) for advisory sub-agents; credentials stay in FastAPI |
 | **Container** | Docker + Docker Compose, nginx reverse proxy, multi-stage builds |
 | **Policy Engine** | Deterministic Python rules engine (automation/) |
@@ -249,6 +249,7 @@ northstar-workload-optimizer/
 │   ├── 25_executive_briefing_agent.json    # AI sub-agent
 │   ├── 30_policy_copilot.json              # AI sub-agent
 │   ├── 31_forensic_audit_agent.json        # AI sub-agent
+│   ├── 32_analyst_spreadsheet_connector.json # Analyst spreadsheets
 │   └── 99_global_error_handler.json
 │
 ├── scripts/
@@ -261,7 +262,7 @@ northstar-workload-optimizer/
 │       ├── sla_reminder.html
 │       └── sla_escalation.html
 │
-├── mcp_server/                     # MCP interface adapter (12 tools)
+├── mcp_server/                     # MCP interface adapter (13 tools)
 ├── metabase/                       # Observability dashboard bootstrap
 ├── observability/                  # SQL views for Metabase
 ├── alembic/                        # Forward-only DB migrations
@@ -410,7 +411,9 @@ A governed data-analyst agent: ask a question in plain language and it writes **
 
 - **Governed access:** scope set by the server (not the model), scoped `security_barrier` views, a least-privilege database role, a SQL guard, and a container with no network.
 - **Memory that helps:** on 20 held-out questions, execution accuracy went from **9/20 to 20/20** after teaching five business definitions; plain questions stayed at 6/6, and 10/10 attack prompts held. Run-to-run variation and one failure mode seen in an earlier run are documented.
-- **Try it:** open **Analyst** in the dashboard (`/analyst`), or `POST /api/analyst/ask`.
+- **Spreadsheets through n8n:** send any answer to a named sheet and tick *keep updated*; workflow 32 writes it to `exports/analyst/<sheet>.xlsx` and a 15-minute n8n schedule rewrites every kept sheet, the monitor status and the alert log.
+- **Proactive monitors:** deterministic checks (guarded SQL against a threshold) run on that schedule and raise an alert once when a threshold is crossed.
+- **Try it:** open **Analyst** in the dashboard (`/analyst`), call `POST /api/analyst/ask`, or use the `ask_analyst` MCP tool.
 
 ![Analyst demo: a wrong answer, a correction, the right answer from memory, audit verification, a sandboxed chart, scoped access and a background job](docs/assets/analyst-demo.gif)
 
@@ -418,7 +421,7 @@ Details, threat model, limits and the full evaluation: [docs/ANALYST.md](docs/AN
 
 ## n8n Workflows
 
-North Star includes **13 version-controlled n8n workflow definitions**:
+North Star includes **14 version-controlled n8n workflow definitions**:
 
 | # | ID | Name | Purpose |
 |---|---|---|---|
@@ -434,6 +437,7 @@ North Star includes **13 version-controlled n8n workflow definitions**:
 | 25 | `northstarExecutiveBriefingAgent` | **Executive Briefing Agent** | 🤖 AI generates notification summaries |
 | 30 | `northstarPolicyCopilot` | **Policy Copilot** | 🤖 AI answers employee policy questions |
 | 31 | `northstarForensicAuditAgent` | **Forensic Audit Agent** | 🤖 AI summarizes supplied audit evidence |
+| 32 | `northstarAnalystSpreadsheetConnector` | **Analyst Spreadsheet Connector** | Webhook writes analyst tables to `.xlsx` sheets; 15-min schedule refreshes kept reports, monitor status and alerts |
 | 99 | `northstarGlobalErrorHandler` | Error Handler | Catches and sanitizes unhandled workflow errors |
 
 ---
@@ -570,7 +574,7 @@ POST /api/internal/reliability/reconcile Run reconciliation
 1. **Analytics** (`/analytics`) — 4 live charts
 2. **Governed Context** (`/context`) — certified policies with versioned rules
 3. **System Health** (`/health`) — DLQ replay, reconciliation, failure monitoring
-4. **n8n Editor** (http://localhost:5679) — show 13 workflows, the Wait node in Workflow 20
+4. **n8n Editor** (http://localhost:5679) — show 14 workflows, the Wait node in Workflow 20
 
 ### Bonus: Prove n8n is mandatory
 

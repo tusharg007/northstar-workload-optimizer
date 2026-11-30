@@ -153,6 +153,8 @@ services:
       NORTHSTAR_DATABASE_URL: postgresql+psycopg://${NORTHSTAR_APP_DB_USER:-northstar_app}:${NORTHSTAR_APP_DB_PASSWORD:?set NORTHSTAR_APP_DB_PASSWORD in .env}@postgres:5432/northstar
       NORTHSTAR_ANALYST_DATABASE_URL: postgresql+psycopg://${NORTHSTAR_ANALYST_DB_USER:-northstar_analyst_ro}:${NORTHSTAR_ANALYST_DB_PASSWORD:?set NORTHSTAR_ANALYST_DB_PASSWORD in .env}@postgres:5432/northstar
       NORTHSTAR_SANDBOX_URL: http://analyst-sandbox:8100
+      N8N_ANALYST_SHEET_WEBHOOK_URL: http://n8n:5679/webhook/northstar-analyst-sheet
+      NORTHSTAR_ANALYST_TOKENS: ${NORTHSTAR_ANALYST_TOKENS:-}
       NORTHSTAR_OUTBOX_RETRY_SECONDS: ${NORTHSTAR_OUTBOX_RETRY_SECONDS:-0,15,60,300}
       NORTHSTAR_OUTBOX_MAX_ATTEMPTS: ${NORTHSTAR_OUTBOX_MAX_ATTEMPTS:-4}
       NORTHSTAR_OUTBOX_LEASE_SECONDS: ${NORTHSTAR_OUTBOX_LEASE_SECONDS:-30}
@@ -216,6 +218,7 @@ services:
       A1_SLACK_WEBHOOK_URL: ${A1_SLACK_WEBHOOK_URL:-}
       N8N_CONCURRENCY_PRODUCTION_LIMIT: "1"
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_RESTRICT_FILE_ACCESS_TO: /home/node/.n8n-files
     depends_on:
       n8n-bootstrap:
         condition: service_completed_successfully
@@ -227,6 +230,8 @@ services:
       - "127.0.0.1:${N8N_PORT:-5679}:5679"
     volumes:
       - n8n_data:/home/node/.n8n
+      # Analyst spreadsheets written by workflow 32 appear in ./exports/analyst
+      - ./exports:/home/node/.n8n-files
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:5679/healthz/readiness"]
       interval: 5s

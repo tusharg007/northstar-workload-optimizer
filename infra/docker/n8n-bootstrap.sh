@@ -3,7 +3,7 @@ set -eu
 
 SOURCE_DIR=/workflows-source
 IMPORT_DIR=/tmp/northstar-workflows
-EXPECTED=13
+EXPECTED=14
 
 rm -rf "$IMPORT_DIR"
 mkdir -p "$IMPORT_DIR"
@@ -38,6 +38,7 @@ for workflow_id in \
   northstarExecutiveBriefingAgent \
   northstarPolicyCopilot \
   northstarForensicAuditAgent \
+  northstarAnalystSpreadsheetConnector \
   northstarExpenseIntake \
   northstarApprovalDecision
 do

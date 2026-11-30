@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -605,3 +606,53 @@ class AnalystJob(Base):
         UTCDateTime(), default=utc_now, onupdate=utc_now, server_default=func.now()
     )
     completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class AnalystReport(Base):
+    """A saved question whose result an n8n workflow keeps written to a spreadsheet."""
+
+    __tablename__ = "analyst_reports"
+    __table_args__ = (UniqueConstraint("sheet_name", name="uq_analyst_reports_sheet_name"),)
+
+    report_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    sheet_name: Mapped[str] = mapped_column(String(64))
+    question: Mapped[str] = mapped_column(Text)
+    sql_text: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(String(64))
+    source_run_id: Mapped[str | None] = mapped_column(String(36))
+    keep_updated: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    last_row_count: Mapped[int | None] = mapped_column(Integer)
+    last_exported_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, server_default=func.now())
+
+
+class AnalystMonitor(Base):
+    """A deterministic check (guarded SQL vs a threshold) run on n8n's schedule."""
+
+    __tablename__ = "analyst_monitors"
+    __table_args__ = (
+        CheckConstraint("comparison IN ('>', '>=', '<', '<=')", name="ck_analyst_monitors_comparison"),
+    )
+
+    monitor_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    sql_text: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(String(64))
+    comparison: Mapped[str] = mapped_column(String(2))
+    threshold: Mapped[float] = mapped_column(Float)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    last_value: Mapped[float | None] = mapped_column(Float)
+    last_status: Mapped[str | None] = mapped_column(String(16))
+    last_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, server_default=func.now())
+
+
+class AnalystAlert(Base):
+    __tablename__ = "analyst_alerts"
+    __table_args__ = (Index("ix_analyst_alerts_created_at", "created_at"),)
+
+    alert_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    monitor_id: Mapped[str] = mapped_column(ForeignKey("analyst_monitors.monitor_id", ondelete="CASCADE"))
+    value: Mapped[float] = mapped_column(Float)
+    message: Mapped[str] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, server_default=func.now())

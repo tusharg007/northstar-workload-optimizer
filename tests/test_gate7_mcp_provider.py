@@ -72,7 +72,7 @@ def test_catalog_annotations_resources_and_prompt() -> None:
             tools = (await client.list_tools()).tools
             resources = (await client.list_resource_templates()).resource_templates
             prompts = (await client.list_prompts()).prompts
-            assert len(tools) == 12 and len(resources) == 5 and [item.name for item in prompts] == ["investigate_expense"]
+            assert len(tools) == 13 and len(resources) == 5 and [item.name for item in prompts] == ["investigate_expense"]
             by_name = {item.name: item for item in tools}
             assert by_name["get_decision_trace"].annotations.read_only_hint is True
             assert by_name["submit_expense"].annotations.idempotent_hint is True

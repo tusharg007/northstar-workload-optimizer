@@ -58,3 +58,9 @@ evals/reports/*
 !evals/reports/analyst_v1_results.jsonl
 metabase/.runtime/
 .tmp/
+
+# Spreadsheets written by the n8n analyst connector
+exports/*
+!exports/analyst/
+exports/analyst/*
+!exports/analyst/.gitkeep

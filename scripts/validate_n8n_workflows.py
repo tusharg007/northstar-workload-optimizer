@@ -24,6 +24,7 @@ EXPECTED_FILES = {
     "25_executive_briefing_agent.json",
     "30_policy_copilot.json",
     "31_forensic_audit_agent.json",
+    "32_analyst_spreadsheet_connector.json",
     "99_global_error_handler.json",
 }
 PUBLIC_WEBHOOKS = {
@@ -31,9 +32,12 @@ PUBLIC_WEBHOOKS = {
     "northstar-approval": "POST",
     "northstar-policy-query": "POST",
     "northstar-forensic-audit": "POST",
+    "northstar-analyst-sheet": "POST",
 }
 ALLOWED_ENV_REFS: dict[str, set[str]] = {}
 SUPPORTED_NODE_TYPES = {
+    "n8n-nodes-base.convertToFile",
+    "n8n-nodes-base.readWriteFile",
     "n8n-nodes-base.executeWorkflow",
     "n8n-nodes-base.errorTrigger",
     "n8n-nodes-base.executeWorkflowTrigger",
@@ -308,6 +312,15 @@ def validate_workflows(
             "Generate Audit Report",
             "Extract Report",
             "Return Audit",
+        },
+        "32_analyst_spreadsheet_connector.json": {
+            "Analyst Sheet Webhook",
+            "Split Sheet Rows",
+            "Convert Rows to Spreadsheet",
+            "Write Spreadsheet File",
+            "Respond to Webhook",
+            "Analyst Refresh Schedule",
+            "Request Analyst Refresh",
         },
         "99_global_error_handler.json": {
             "North Star Error Trigger",

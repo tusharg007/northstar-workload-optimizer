@@ -22,7 +22,7 @@ def test_original_mcp_tools_remain_registered() -> None:
     tools = asyncio.run(server.mcp.list_tools())
     names = {tool.name for tool in tools}
     assert ORIGINAL_TOOLS <= names
-    assert len(names) == 12
+    assert len(names) == 13
     assert all(tool.description and tool.output_schema for tool in tools)
 
 

@@ -32,14 +32,14 @@ def _serialized(filename: str) -> str:
 
 def test_all_workflow_exports_parse_and_pass_validator() -> None:
     workflows = _workflows()
-    assert len(workflows) == 13
+    assert len(workflows) == 14
     assert validate_workflows(workflows) == []
 
 
 def test_workflow_ids_and_names_are_unique() -> None:
     workflows = _workflows().values()
-    assert len({workflow["id"] for workflow in workflows}) == 13
-    assert len({workflow["name"] for workflow in workflows}) == 13
+    assert len({workflow["id"] for workflow in workflows}) == 14
+    assert len({workflow["name"] for workflow in workflows}) == 14
 
 
 def test_public_webhook_contracts_are_frozen() -> None:
@@ -56,6 +56,7 @@ def test_public_webhook_contracts_are_frozen() -> None:
         "northstar-approval": "POST",
         "northstar-policy-query": "POST",
         "northstar-forensic-audit": "POST",
+        "northstar-analyst-sheet": "POST",
     }
 
 

@@ -133,6 +133,35 @@ class NorthStarAdapter:
             raise NorthStarMCPError("CONFLICT", str(detail or "North Star rejected a conflicting operation"), correlation_id=correlation)
         raise NorthStarMCPError("UPSTREAM_UNAVAILABLE", f"North Star returned HTTP {response.status_code}")
 
+    def ask_analyst(self, question: str) -> dict[str, Any]:
+        """Ask the governed analyst. The scope is server configuration, never a tool argument."""
+        token = os.getenv("NORTHSTAR_ANALYST_MCP_TOKEN", "").strip()
+        scope = os.getenv("NORTHSTAR_ANALYST_MCP_SCOPE", "").strip()
+        if not token and not scope:
+            raise NorthStarMCPError(
+                "INVALID_INPUT",
+                "Analyst access is not configured: set NORTHSTAR_ANALYST_MCP_SCOPE or NORTHSTAR_ANALYST_MCP_TOKEN",
+            )
+        headers = {"X-Correlation-ID": f"mcp-{uuid4()}"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        else:
+            headers["X-Northstar-Scope"] = scope
+        value = self.request("POST", f"{self.api_base_url}/api/analyst/ask", json={"question": question}, headers=headers)
+        rows = value.get("rows") or []
+        return {
+            "run_id": value.get("run_id"),
+            "status": value.get("status"),
+            "answer": value.get("answer"),
+            "sql": value.get("sql"),
+            "scope": value.get("scope"),
+            "columns": value.get("columns") or [],
+            "rows": rows[:20],
+            "row_count": value.get("row_count"),
+            "rows_truncated": len(rows) > 20 or bool(value.get("truncated")),
+            "run_hash": value.get("run_hash"),
+        }
+
     def submit_expense(self, payload: dict[str, Any]) -> dict[str, Any]:
         correlation = f"mcp-{uuid4()}"
         value = self.request("POST", self.expense_webhook_url, json=payload, headers={"X-Correlation-ID": correlation})

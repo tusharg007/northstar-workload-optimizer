@@ -78,6 +78,9 @@ def test_schema_creation_and_repository_json_round_trip(
         "analyst_steps",
         "analyst_memory",
         "analyst_jobs",
+        "analyst_reports",
+        "analyst_monitors",
+        "analyst_alerts",
     }
     with store.database.session() as session:
         expense = session.scalar(select(Expense))

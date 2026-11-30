@@ -108,6 +108,46 @@ export const sendFeedback = (runId: string, verdict: 'correct' | 'incorrect', co
 
 export const verifyRun = (runId: string) => request<RunVerification>(`/runs/${runId}/verify`);
 
+export interface AnalystReport {
+  report_id: string;
+  sheet: string;
+  question: string;
+  scope: string;
+  keep_updated: boolean;
+  last_row_count: number | null;
+  last_exported_at: string | null;
+}
+
+export interface AnalystMonitor {
+  monitor_id: string;
+  name: string;
+  comparison: string;
+  threshold: number;
+  last_value: number | null;
+  last_status: string | null;
+  last_checked_at: string | null;
+}
+
+export interface AnalystAlert {
+  alert_id: string;
+  monitor: string | null;
+  value: number;
+  message: string;
+  created_at: string | null;
+}
+
+export const sendToSpreadsheet = (runId: string, sheet: string, keepUpdated: boolean, scope: string) =>
+  request<{ report: AnalystReport; receipt: { sheet: string; file?: string; rows: number } }>(`/runs/${runId}/spreadsheet`, {
+    method: 'POST',
+    body: JSON.stringify({ sheet, keep_updated: keepUpdated }),
+    scope,
+  });
+
+export const csvUrl = (runId: string) => `${API_BASE}/api/analyst/runs/${runId}/export.csv`;
+export const getReports = () => request<AnalystReport[]>('/reports');
+export const getMonitors = () => request<AnalystMonitor[]>('/monitors');
+export const getAlerts = () => request<AnalystAlert[]>('/alerts');
+
 export const getMemory = () => request<AnalystMemoryItem[]>('/memory');
 export const addDefinition = (text: string) =>
   request<AnalystMemoryItem>('/memory', { method: 'POST', body: JSON.stringify({ text }) });
