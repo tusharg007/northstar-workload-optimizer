@@ -54,5 +54,7 @@ test-*.db
 # Generated deterministic evaluation reports
 evals/reports/*
 !evals/reports/.gitkeep
+!evals/reports/analyst_v1.md
+!evals/reports/analyst_v1_results.jsonl
 metabase/.runtime/
 .tmp/

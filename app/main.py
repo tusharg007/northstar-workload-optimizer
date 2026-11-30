@@ -30,6 +30,7 @@ from app.db.repositories import (
 )
 from app.db.session import DEFAULT_DATABASE_URL
 from app.runtime_store import RuntimeStore
+from app.analyst.api import AnalystService, create_analyst_router
 from app.policy_copilot import (
     AdvisoryGenerationRequest,
     PolicyQuestion,
@@ -150,6 +151,9 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     application.state.store = store
+    analyst_service = AnalystService(store.database)
+    application.state.analyst = analyst_service
+    application.include_router(create_analyst_router(analyst_service))
 
     _event_subscribers: list[asyncio.Queue[dict[str, object]]] = []
     _event_subscriber_loops: dict[

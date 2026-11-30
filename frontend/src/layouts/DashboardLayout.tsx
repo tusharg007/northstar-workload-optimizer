@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   BookOpen,
   BarChart3,
+  Bot,
   Activity,
   Star,
   Menu,
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { to: '/approvals', icon: ClipboardCheck, label: 'Approvals' },
   { to: '/context', icon: BookOpen, label: 'Governed Context' },
   { to: '/analytics', icon: BarChart3, label: 'Analytics' },
+  { to: '/analyst', icon: Bot, label: 'Analyst' },
   { to: '/health', icon: Activity, label: 'System Health' },
 ];
 
@@ -40,6 +42,7 @@ export default function DashboardLayout() {
     else if (path.startsWith('/expenses/')) crumbs.push({ label: 'Expense Detail', to: path });
     else if (path.startsWith('/context')) crumbs.push({ label: 'Governed Context', to: '/context' });
     else if (path.startsWith('/analytics')) crumbs.push({ label: 'Analytics', to: '/analytics' });
+    else if (path.startsWith('/analyst')) crumbs.push({ label: 'Analyst', to: '/analyst' });
     else if (path.startsWith('/health')) crumbs.push({ label: 'System Health', to: '/health' });
     
     return crumbs;

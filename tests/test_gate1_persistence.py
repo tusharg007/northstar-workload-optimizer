@@ -74,6 +74,10 @@ def test_schema_creation_and_repository_json_round_trip(
         "expenses",
         "workflow_events",
         "workflow_runs",
+        "analyst_runs",
+        "analyst_steps",
+        "analyst_memory",
+        "analyst_jobs",
     }
     with store.database.session() as session:
         expense = session.scalar(select(Expense))

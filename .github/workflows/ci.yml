@@ -85,6 +85,8 @@ jobs:
       NORTHSTAR_DATABASE_URL: postgresql+psycopg://northstar:northstar-ci@127.0.0.1:5432/northstar
       NORTHSTAR_TEST_POSTGRES_URL: postgresql+psycopg://northstar:northstar-ci@127.0.0.1:5432/northstar
       NORTHSTAR_EVAL_POSTGRES_URL: postgresql+psycopg://northstar:northstar-ci@127.0.0.1:5432/northstar
+      NORTHSTAR_ANALYST_DB_PASSWORD: ci-analyst-password
+      NORTHSTAR_ANALYST_DATABASE_URL: postgresql+psycopg://northstar_analyst_ro:ci-analyst-password@127.0.0.1:5432/northstar
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -98,6 +100,8 @@ jobs:
       - run: uv pip install --system --require-hashes -r requirements.lock
       - run: python -m alembic upgrade head
       - run: python scripts/seed_context_registry.py --write
+      - run: python scripts/seed_analyst_warehouse.py
+      - run: python scripts/create_analyst_readonly_role.py
       - run: python -m pytest -q
       - run: python -m scripts.run_evals --profile postgres
 
@@ -109,6 +113,7 @@ jobs:
       N8N_DB_PASSWORD: ci-n8n-password
       METABASE_APP_DB_PASSWORD: ci-metabase-password
       NORTHSTAR_METABASE_DB_PASSWORD: ci-readonly-password
+      NORTHSTAR_ANALYST_DB_PASSWORD: ci-analyst-password
       N8N_ENCRYPTION_KEY: ci-n8n-encryption-key-at-least-32-characters
       METABASE_ENCRYPTION_SECRET_KEY: ci-metabase-encryption-key
       METABASE_ADMIN_PASSWORD: ci-metabase-admin-password

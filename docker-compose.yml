@@ -93,6 +93,56 @@ services:
     restart: "no"
     networks: [northstar_private]
 
+  northstar-analyst-seed:
+    <<: *app-image
+    command: ["python", "scripts/seed_analyst_warehouse.py"]
+    environment:
+      NORTHSTAR_DATABASE_URL: postgresql+psycopg://${NORTHSTAR_APP_DB_USER:-northstar_app}:${NORTHSTAR_APP_DB_PASSWORD:?set NORTHSTAR_APP_DB_PASSWORD in .env}@postgres:5432/northstar
+    depends_on:
+      northstar-migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    networks: [northstar_private]
+
+  northstar-analyst-role:
+    <<: *app-image
+    command: ["python", "scripts/create_analyst_readonly_role.py"]
+    environment:
+      NORTHSTAR_DATABASE_URL: postgresql+psycopg://${NORTHSTAR_POSTGRES_ADMIN_USER:-northstar_admin}:${NORTHSTAR_POSTGRES_ADMIN_PASSWORD:?set NORTHSTAR_POSTGRES_ADMIN_PASSWORD in .env}@postgres:5432/northstar
+      NORTHSTAR_ANALYST_DB_USER: ${NORTHSTAR_ANALYST_DB_USER:-northstar_analyst_ro}
+      NORTHSTAR_ANALYST_DB_PASSWORD: ${NORTHSTAR_ANALYST_DB_PASSWORD:?set NORTHSTAR_ANALYST_DB_PASSWORD in .env}
+    # Run after the seed: both touch the catalog, and concurrent runs can fail
+    # with 'tuple concurrently updated'.
+    depends_on:
+      northstar-migrate:
+        condition: service_completed_successfully
+      northstar-analyst-seed:
+        condition: service_completed_successfully
+    restart: "no"
+    networks: [northstar_private]
+
+  analyst-sandbox:
+    build:
+      context: .
+      dockerfile: analyst_sandbox/Dockerfile
+    image: northstar-analyst-sandbox:g9
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3).read()"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    networks: [analyst_sandbox_net]
+
   api:
     <<: *app-image
     restart: unless-stopped
@@ -101,12 +151,20 @@ services:
       GROQ_API_BASE: ${GROQ_API_BASE:-https://api.groq.com/openai/v1}
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
       NORTHSTAR_DATABASE_URL: postgresql+psycopg://${NORTHSTAR_APP_DB_USER:-northstar_app}:${NORTHSTAR_APP_DB_PASSWORD:?set NORTHSTAR_APP_DB_PASSWORD in .env}@postgres:5432/northstar
+      NORTHSTAR_ANALYST_DATABASE_URL: postgresql+psycopg://${NORTHSTAR_ANALYST_DB_USER:-northstar_analyst_ro}:${NORTHSTAR_ANALYST_DB_PASSWORD:?set NORTHSTAR_ANALYST_DB_PASSWORD in .env}@postgres:5432/northstar
+      NORTHSTAR_SANDBOX_URL: http://analyst-sandbox:8100
       NORTHSTAR_OUTBOX_RETRY_SECONDS: ${NORTHSTAR_OUTBOX_RETRY_SECONDS:-0,15,60,300}
       NORTHSTAR_OUTBOX_MAX_ATTEMPTS: ${NORTHSTAR_OUTBOX_MAX_ATTEMPTS:-4}
       NORTHSTAR_OUTBOX_LEASE_SECONDS: ${NORTHSTAR_OUTBOX_LEASE_SECONDS:-30}
     depends_on:
       northstar-seed-context:
         condition: service_completed_successfully
+      northstar-analyst-seed:
+        condition: service_completed_successfully
+      northstar-analyst-role:
+        condition: service_completed_successfully
+      analyst-sandbox:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${NORTHSTAR_API_PORT:-8000}:8000"
     healthcheck:
@@ -115,7 +173,7 @@ services:
       timeout: 5s
       retries: 30
       start_period: 5s
-    networks: [northstar_private]
+    networks: [northstar_private, analyst_sandbox_net]
 
   notification-sink:
     <<: *app-image
@@ -252,6 +310,10 @@ services:
 networks:
   northstar_private:
     driver: bridge
+  # No route to the internet: the sandbox can only talk to the api.
+  analyst_sandbox_net:
+    driver: bridge
+    internal: true
 
 volumes:
   postgres_data:

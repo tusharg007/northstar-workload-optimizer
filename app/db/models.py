@@ -499,3 +499,108 @@ class DecisionHumanEvidence(Base):
     __tablename__ = "decision_human_evidence"
     __table_args__ = (UniqueConstraint("approval_decision_id", name="uq_decision_human_approval"),)
     human_evidence_id: Mapped[str] = mapped_column(String(36), primary_key=True); provenance_id: Mapped[str] = mapped_column(String(36), ForeignKey("decision_provenance.provenance_id", ondelete="RESTRICT")); approval_decision_id: Mapped[str] = mapped_column(String(36), ForeignKey("approval_decisions.decision_id", ondelete="RESTRICT")); decision: Mapped[str] = mapped_column(String(16)); decided_by: Mapped[str] = mapped_column(String(255)); comment: Mapped[str] = mapped_column(Text); decided_at: Mapped[datetime] = mapped_column(UTCDateTime()); evidence_hash: Mapped[str] = mapped_column(String(64)); created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, server_default=func.now())
+
+
+class AnalystRun(Base):
+    """One question answered by the governed analyst agent."""
+
+    __tablename__ = "analyst_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('COMPLETED', 'ABSTAINED', 'FAILED')",
+            name="ck_analyst_runs_status",
+        ),
+        Index("ix_analyst_runs_created_at", "created_at"),
+    )
+
+    run_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    scope: Mapped[str] = mapped_column(String(64))
+    question: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(32))
+    answer: Mapped[str | None] = mapped_column(Text)
+    sql_text: Mapped[str | None] = mapped_column(Text)
+    row_count: Mapped[int | None] = mapped_column(Integer)
+    steps_used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    memory_ids: Mapped[list] = mapped_column(JSON_TYPE, default=list)
+    run_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), default=utc_now, server_default=func.now()
+    )
+
+
+class AnalystStep(Base):
+    """One tool call inside an analyst run, kept as an audit trail."""
+
+    __tablename__ = "analyst_steps"
+    __table_args__ = (
+        UniqueConstraint("run_id", "step_index", name="uq_analyst_steps_run_step"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(
+        ForeignKey("analyst_runs.run_id", ondelete="CASCADE"), index=True
+    )
+    step_index: Mapped[int] = mapped_column(Integer)
+    tool: Mapped[str] = mapped_column(String(64))
+    arguments: Mapped[dict] = mapped_column(JSON_TYPE)
+    outcome: Mapped[str] = mapped_column(String(32))
+    detail: Mapped[str | None] = mapped_column(String(500))
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), default=utc_now, server_default=func.now()
+    )
+
+
+class AnalystMemory(Base):
+    """Definitions, corrections and verified queries the agent reuses."""
+
+    __tablename__ = "analyst_memory"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('definition', 'correction', 'verified_query')",
+            name="ck_analyst_memory_kind",
+        ),
+    )
+
+    memory_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    question: Mapped[str | None] = mapped_column(Text)
+    text_value: Mapped[str] = mapped_column("text", Text)
+    sql_text: Mapped[str | None] = mapped_column(Text)
+    source_run_id: Mapped[str | None] = mapped_column(String(36))
+    use_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_by: Mapped[str] = mapped_column(String(128), default="analyst")
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), default=utc_now, server_default=func.now()
+    )
+
+
+class AnalystJob(Base):
+    """Background analyst question: hand it off now, read the result later."""
+
+    __tablename__ = "analyst_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('PENDING', 'RUNNING', 'COMPLETED', 'FAILED')",
+            name="ck_analyst_jobs_status",
+        ),
+        Index("ix_analyst_jobs_due", "status", "lease_expires_at"),
+    )
+
+    job_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    scope: Mapped[str] = mapped_column(String(64))
+    question: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(32), default="PENDING")
+    run_id: Mapped[str | None] = mapped_column(String(36))
+    error: Mapped[str | None] = mapped_column(String(500))
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    lease_owner: Mapped[str | None] = mapped_column(String(128))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), default=utc_now, onupdate=utc_now, server_default=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())

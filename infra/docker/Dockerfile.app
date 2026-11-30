@@ -26,6 +26,7 @@ COPY mcp_server ./mcp_server
 COPY metabase ./metabase
 COPY observability ./observability
 COPY scripts ./scripts
+COPY data/expenses.csv data/employees.csv ./data/
 
 RUN groupadd --gid 10001 northstar \
     && useradd --uid 10001 --gid northstar --create-home --home-dir /home/northstar northstar \

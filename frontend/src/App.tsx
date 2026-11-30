@@ -9,6 +9,7 @@ import ExpenseDetail from './pages/ExpenseDetail';
 import ContextExplorer from './pages/ContextExplorer';
 import Analytics from './pages/Analytics';
 import SystemHealth from './pages/SystemHealth';
+import Analyst from './pages/Analyst';
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
           <Route path="/expenses/:id" element={<ExpenseDetail />} />
           <Route path="/context" element={<ContextExplorer />} />
           <Route path="/analytics" element={<Analytics />} />
+          <Route path="/analyst" element={<Analyst />} />
           <Route path="/health" element={<SystemHealth />} />
         </Route>
       </Routes>

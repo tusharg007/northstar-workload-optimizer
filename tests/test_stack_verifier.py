@@ -22,5 +22,5 @@ def test_health_rejects_unhealthy_dependencies(changes):
         validate_api_health(health | changes)
 
 
-def test_expected_revision_includes_analytics_migration():
-    assert expected_alembic_head() == "b83f04a51468"
+def test_expected_revision_includes_analyst_agent_migration():
+    assert expected_alembic_head() == "20261201_0008"
