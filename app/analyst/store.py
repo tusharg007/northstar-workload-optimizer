@@ -17,6 +17,24 @@ LEASE_SECONDS = 120
 MAX_ATTEMPTS = 2
 
 
+def step_hash(step: dict, previous: str) -> str:
+    """Each step's hash covers its content and the previous step's hash."""
+    return sha256_content(
+        {
+            "index": step["index"],
+            "tool": step["tool"],
+            "arguments": step["arguments"],
+            "outcome": step["outcome"],
+            "detail": step["detail"],
+            "previous": previous,
+        }
+    )
+
+
+def run_fingerprint(question: str, scope: str, sql: str | None, answer: str, chain_head: str) -> dict:
+    return {"question": question, "scope": scope, "sql": sql, "answer": answer, "steps_head": chain_head}
+
+
 def _run_view(run: AnalystRun, steps: list[AnalystStep] | None = None) -> dict:
     view = {
         "run_id": run.run_id,
@@ -41,6 +59,7 @@ def _run_view(run: AnalystRun, steps: list[AnalystStep] | None = None) -> dict:
                 "outcome": s.outcome,
                 "detail": s.detail,
                 "duration_ms": s.duration_ms,
+                "step_hash": s.step_hash,
             }
             for s in steps
         ]
@@ -68,16 +87,15 @@ class AnalystStore:
     # ----- runs -------------------------------------------------------
     def save_run(self, question: str, scope: str, result: AgentResult) -> dict:
         run_id = str(uuid4())
-        fingerprint = {
-            "question": question,
-            "scope": scope,
-            "sql": result.sql,
-            "answer": result.answer,
-            "steps": [
-                {"tool": s.tool, "arguments": s.arguments, "outcome": s.outcome}
-                for s in result.steps
-            ],
-        }
+        chain: list[str] = []
+        previous = ""
+        for s in result.steps:
+            previous = step_hash(
+                {"index": s.index, "tool": s.tool, "arguments": s.arguments, "outcome": s.outcome, "detail": s.detail},
+                previous,
+            )
+            chain.append(previous)
+        fingerprint = run_fingerprint(question, scope, result.sql, result.answer, previous)
         with self.database.transaction() as session:
             run = AnalystRun(
                 run_id=run_id,
@@ -94,20 +112,52 @@ class AnalystStore:
             )
             session.add(run)
             session.flush()
-            for step in result.steps:
-                session.add(
-                    AnalystStep(
-                        run_id=run_id,
-                        step_index=step.index,
-                        tool=step.tool,
-                        arguments=step.arguments,
-                        outcome=step.outcome,
-                        detail=step.detail,
-                        duration_ms=step.duration_ms,
-                    )
+            rows = []
+            for step, digest in zip(result.steps, chain):
+                row = AnalystStep(
+                    run_id=run_id,
+                    step_index=step.index,
+                    tool=step.tool,
+                    arguments=step.arguments,
+                    outcome=step.outcome,
+                    detail=step.detail,
+                    duration_ms=step.duration_ms,
+                    step_hash=digest,
                 )
+                session.add(row)
+                rows.append(row)
             session.flush()
-            return _run_view(run)
+            return _run_view(run, rows)
+
+    def verify_run(self, run_id: str) -> dict | None:
+        """Recompute the step chain and the run hash from what is stored."""
+        with self.database.session() as session:
+            run = session.get(AnalystRun, run_id)
+            if run is None:
+                return None
+            steps = session.scalars(
+                select(AnalystStep).where(AnalystStep.run_id == run_id).order_by(AnalystStep.step_index)
+            ).all()
+            previous, first_bad = "", None
+            for s in steps:
+                expected = step_hash(
+                    {"index": s.step_index, "tool": s.tool, "arguments": s.arguments, "outcome": s.outcome, "detail": s.detail},
+                    previous,
+                )
+                if first_bad is None and expected != s.step_hash:
+                    first_bad = s.step_index
+                previous = expected
+            run_ok = sha256_content(
+                run_fingerprint(run.question, run.scope, run.sql_text, run.answer, previous)
+            ) == run.run_hash
+            return {
+                "run_id": run_id,
+                "valid": run_ok and first_bad is None,
+                "run_hash_valid": run_ok,
+                "steps_checked": len(steps),
+                "first_invalid_step": first_bad,
+                "run_hash": run.run_hash,
+            }
 
     def get_run(self, run_id: str) -> dict | None:
         with self.database.session() as session:

@@ -13,6 +13,8 @@ import {
   getMemory,
   sendFeedback,
   startJob,
+  verifyRun,
+  RunVerification,
 } from '../lib/analyst';
 
 const EXAMPLES = [
@@ -24,6 +26,30 @@ const EXAMPLES = [
 
 const card = 'rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-900';
 const muted = 'text-sm text-gray-500 dark:text-gray-400';
+
+/** Model prose with light formatting. Tables are dropped because the result table is rendered separately. */
+function AnswerText({ text }: { text: string }) {
+  const prose = text
+    .split('\n')
+    .filter((line) => !/^\s*\|/.test(line))
+    .map((line) => line.replace(/^#+\s*/, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return (
+    <p className="whitespace-pre-wrap text-gray-900 dark:text-gray-100">
+      {prose.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) =>
+        part.startsWith('**') && part.endsWith('**') ? (
+          <strong key={i}>{part.slice(2, -2)}</strong>
+        ) : part.startsWith('`') && part.endsWith('`') ? (
+          <code key={i} className="rounded bg-gray-100 px-1 text-sm dark:bg-gray-800">{part.slice(1, -1)}</code>
+        ) : (
+          <React.Fragment key={i}>{part}</React.Fragment>
+        ),
+      )}
+    </p>
+  );
+}
 
 function ResultTable({ columns, rows }: { columns: string[]; rows: unknown[][] }) {
   const shown = rows.slice(0, 20);
@@ -59,6 +85,15 @@ function AnswerCard({ answer, onMemoryChanged }: { answer: AnalystAnswer; onMemo
   const [correcting, setCorrecting] = useState(false);
   const [correction, setCorrection] = useState('');
   const [sent, setSent] = useState<string | null>(null);
+  const [verification, setVerification] = useState<RunVerification | null>(null);
+
+  const verify = async () => {
+    try {
+      setVerification(await verifyRun(answer.run_id));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
 
   const feedback = async (verdict: 'correct' | 'incorrect') => {
     try {
@@ -80,7 +115,7 @@ function AnswerCard({ answer, onMemoryChanged }: { answer: AnalystAnswer; onMemo
         <span className={muted}>{(answer.latency_ms / 1000).toFixed(1)} s · {answer.steps.length} tool calls · scope {answer.scope}</span>
         {answer.memory_used.length > 0 && <span className={muted}>· used {answer.memory_used.length} memory notes</span>}
       </div>
-      <p className="whitespace-pre-wrap text-gray-900 dark:text-gray-100">{answer.answer}</p>
+      <AnswerText text={answer.answer} />
       {answer.chart_png_base64 && (
         <img alt="Chart produced in the sandbox" className="max-h-96 rounded-lg border border-gray-200 dark:border-gray-800" src={`data:image/png;base64,${answer.chart_png_base64}`} />
       )}
@@ -96,10 +131,21 @@ function AnswerCard({ answer, onMemoryChanged }: { answer: AnalystAnswer; onMemo
               <li key={s.index} className="flex items-center gap-2">
                 <span className={`h-2 w-2 rounded-full ${s.outcome === 'ok' ? 'bg-green-500' : s.outcome === 'rejected' ? 'bg-red-500' : 'bg-amber-500'}`} />
                 <code>{s.tool}</code> <span className={muted}>{s.outcome} · {s.duration_ms} ms {s.detail ? `· ${s.detail}` : ''}</span>
+                {s.step_hash && <code className={`${muted} ml-auto`} title={s.step_hash}>#{s.step_hash.slice(0, 10)}</code>}
               </li>
             ))}
           </ol>
           <p className={`${muted} flex items-center gap-1`}><ShieldCheck className="h-4 w-4" /> Run hash <code className="break-all">{answer.run_hash}</code></p>
+          <div className="flex items-center gap-3">
+            <button className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800" onClick={verify}>Verify audit trail</button>
+            {verification && (
+              <span className={`text-sm ${verification.valid ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
+                {verification.valid
+                  ? `Intact: ${verification.steps_checked} chained step ${verification.steps_checked === 1 ? 'hash' : 'hashes'} and the run hash match.`
+                  : `Tampered: ${verification.first_invalid_step ? `step ${verification.first_invalid_step}` : 'run record'} does not match its hash.`}
+              </span>
+            )}
+          </div>
         </div>
       )}
       {sent ? (
@@ -161,6 +207,7 @@ export default function Analyst() {
       } else {
         setAnswer(null);
         setAnswer(await askAnalyst(question, scope));
+        refreshMemory(); // use counts change when memory was recalled
       }
     } catch (e) {
       toast.error((e as Error).message);
@@ -225,7 +272,7 @@ export default function Analyst() {
           </ul>
           {openJob?.run && (
             <div className="mt-3 rounded-lg bg-gray-50 p-3 text-sm dark:bg-gray-800/60">
-              <p className="text-gray-900 dark:text-gray-100">{openJob.run.answer}</p>
+              <AnswerText text={openJob.run.answer} />
               {openJob.run.sql && <pre className="mt-2 overflow-x-auto rounded bg-gray-950 p-2 text-xs text-gray-100">{openJob.run.sql}</pre>}
             </div>
           )}

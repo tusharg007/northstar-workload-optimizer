@@ -9,6 +9,15 @@ export interface AnalystStep {
   outcome: string;
   detail: string | null;
   duration_ms: number;
+  step_hash?: string | null;
+}
+
+export interface RunVerification {
+  run_id: string;
+  valid: boolean;
+  run_hash_valid: boolean;
+  steps_checked: number;
+  first_invalid_step: number | null;
 }
 
 export interface AnalystAnswer {
@@ -96,6 +105,8 @@ export const sendFeedback = (runId: string, verdict: 'correct' | 'incorrect', co
     method: 'POST',
     body: JSON.stringify({ verdict, correction }),
   });
+
+export const verifyRun = (runId: string) => request<RunVerification>(`/runs/${runId}/verify`);
 
 export const getMemory = () => request<AnalystMemoryItem[]>('/memory');
 export const addDefinition = (text: string) =>

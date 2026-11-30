@@ -12,10 +12,12 @@ from pydantic import BaseModel, Field
 
 from app.analyst import catalog
 from app.analyst.agent import AgentResult, AnalystAgent
+from app.analyst.glossary import Glossary
 from app.analyst.llm import ChatClient, GroqChatClient, LLMUnavailable
 from app.analyst.memory import AnalystMemoryStore
 from app.analyst.store import AnalystStore
 from app.analyst.warehouse import WarehouseNotConfigured, valid_scope
+from app.context.service import ContextService
 from app.db.session import Database
 
 MEMORY_RECALL_LIMIT = 3
@@ -56,8 +58,15 @@ class AnalystService:
         self.database = database
         self.store = AnalystStore(database)
         self.memory = AnalystMemoryStore(database)
+        self.glossary = Glossary(ContextService(database), self.memory.recall)
         self._llm_factory = llm_factory
-        self._agent_factory = agent_factory or (lambda llm: AnalystAgent(llm))
+        self._agent_factory = agent_factory or (
+            lambda llm: AnalystAgent(
+                llm,
+                glossary_fn=self.glossary.lookup,
+                memory_fn=lambda query: self.memory.recall(query, 5),
+            )
+        )
         self._worker: threading.Thread | None = None
         self._stop = threading.Event()
         self._worker_lock = threading.Lock()
@@ -104,11 +113,6 @@ def _answer_payload(saved: dict, result: AgentResult) -> dict:
         "truncated": result.truncated,
         "chart_png_base64": result.chart_png_base64,
         "memory_used": result.memory_ids,
-        "steps": [
-            {"index": s.index, "tool": s.tool, "arguments": s.arguments, "outcome": s.outcome,
-             "detail": s.detail, "duration_ms": s.duration_ms}
-            for s in result.steps
-        ],
         "tokens": {"prompt": result.prompt_tokens, "completion": result.completion_tokens},
     }
 
@@ -150,6 +154,13 @@ def create_analyst_router(service: AnalystService) -> APIRouter:
         if run is None:
             raise HTTPException(404, "Run not found.")
         return run
+
+    @router.get("/runs/{run_id}/verify")
+    def verify_run(run_id: str) -> dict:
+        verdict = service.store.verify_run(run_id)
+        if verdict is None:
+            raise HTTPException(404, "Run not found.")
+        return verdict
 
     @router.post("/runs/{run_id}/feedback")
     def feedback(run_id: str, body: FeedbackRequest) -> dict:

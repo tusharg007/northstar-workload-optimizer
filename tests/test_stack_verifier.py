@@ -23,4 +23,4 @@ def test_health_rejects_unhealthy_dependencies(changes):
 
 
 def test_expected_revision_includes_analyst_agent_migration():
-    assert expected_alembic_head() == "20261201_0008"
+    assert expected_alembic_head() == "20261201_0009"

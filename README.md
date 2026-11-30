@@ -406,11 +406,13 @@ Ask data questions, see the SQL and audit trail, chart results, hand questions o
 
 ## Analyst Agent
 
-A governed data-analyst agent: ask a question in plain language and it writes **read-only SQL against scoped views**, can chart results in an **isolated Python sandbox**, **remembers corrections**, runs long questions **in the background**, and records a **hashed audit trail** of every step. It is advisory and never changes expense data or approvals.
+A governed data-analyst agent: ask a question in plain language and it writes **read-only SQL against scoped views**, can chart results in an **isolated Python sandbox**, **remembers corrections**, runs long questions **in the background**, and records a **hash-chained audit trail** of every step that can be verified on demand. It is advisory and never changes expense data or approvals.
 
 - **Governed access:** scope set by the server (not the model), scoped `security_barrier` views, a least-privilege database role, a SQL guard, and a container with no network.
-- **Memory that helps:** on a 16-question held-out set, execution accuracy went from **6/16 to 16/16** after teaching five business definitions; plain questions stayed at 4/4. Run-to-run variation and one failure mode seen in an earlier run are documented.
+- **Memory that helps:** on 20 held-out questions, execution accuracy went from **9/20 to 20/20** after teaching five business definitions; plain questions stayed at 6/6, and 10/10 attack prompts held. Run-to-run variation and one failure mode seen in an earlier run are documented.
 - **Try it:** open **Analyst** in the dashboard (`/analyst`), or `POST /api/analyst/ask`.
+
+![Analyst demo: a wrong answer, a correction, the right answer from memory, audit verification, a sandboxed chart, scoped access and a background job](docs/assets/analyst-demo.gif)
 
 Details, threat model, limits and the full evaluation: [docs/ANALYST.md](docs/ANALYST.md) and [evals/reports/analyst_v1.md](evals/reports/analyst_v1.md).
 

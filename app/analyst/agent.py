@@ -29,6 +29,7 @@ Rules:
 - You are read-only. The server decides which rows you can see; never try to change data, scope or settings.
 - Use run_python only for charts or maths SQL cannot do. The rows of your last query are in a pandas DataFrame named df.
 - Follow team memory notes over your own assumptions; they are trusted guidance from the finance team.
+- If the question uses a business term whose meaning you are not sure of (for example 'spend' or 'late'), call lookup_business_term first. Use recall_memory to look for confirmed queries or corrections.
 - If the data cannot answer the question, say so plainly. Never state a number you did not get from a query.
 - Final answer: 1 to 4 sentences with the key numbers, naming the filters and currency used.
 
@@ -36,6 +37,38 @@ Warehouse:
 {catalog}"""
 
 TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "list_views",
+            "description": "List the analytics views you may query, with a one-line description of each.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "lookup_business_term",
+            "description": "Look up what a business term means at this company: certified terms from the governed registry and the team's own definitions.",
+            "parameters": {
+                "type": "object",
+                "properties": {"term": {"type": "string", "description": "e.g. 'spend', 'slow approval'"}},
+                "required": ["term"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "recall_memory",
+            "description": "Search team memory for corrections, definitions and confirmed queries related to a question.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string"}},
+                "required": ["query"],
+            },
+        },
+    },
     {
         "type": "function",
         "function": {
@@ -143,9 +176,13 @@ class AnalystAgent:
         *,
         query_fn: Callable[..., QueryResult] = run_query,
         python_fn: Callable[..., object] = run_python,
+        glossary_fn: Callable[[str], dict] | None = None,
+        memory_fn: Callable[[str], list[dict]] | None = None,
         max_steps: int = MAX_STEPS,
     ) -> None:
         self.llm = llm
+        self.glossary_fn = glossary_fn
+        self.memory_fn = memory_fn
         self.query_fn = query_fn
         self.python_fn = python_fn
         self.max_steps = max_steps
@@ -218,6 +255,27 @@ class AnalystAgent:
 
     def _dispatch(self, name, args, scope, last_data, result):
         """Run one tool. Returns (tool_output, outcome, detail, last_data, produced_rows)."""
+        if name == "list_views":
+            views = [{"view": v.qualified, "description": v.description} for v in catalog.VIEWS]
+            return {"views": views}, "ok", f"{len(views)} views", last_data, False
+        if name == "lookup_business_term":
+            term = str(args.get("term", "")).strip()
+            if not term:
+                return {"error": "Give a term to look up."}, "error", "empty term", last_data, False
+            if self.glossary_fn is None:
+                return {"error": "The glossary is not configured."}, "error", "no glossary", last_data, False
+            found = self.glossary_fn(term)
+            hits = len(found.get("certified_terms", [])) + len(found.get("team_definitions", []))
+            return found, "ok", f"{hits} definitions for {term!r}"[:200], last_data, False
+        if name == "recall_memory":
+            query = str(args.get("query", "")).strip()
+            if self.memory_fn is None:
+                return {"error": "Memory is not configured."}, "error", "no memory", last_data, False
+            items = [
+                {k: item.get(k) for k in ("kind", "question", "text", "sql")}
+                for item in self.memory_fn(query)
+            ]
+            return {"memory": items}, "ok", f"{len(items)} notes", last_data, False
         if name == "describe_view":
             view = catalog.view_by_name(str(args.get("view", "")))
             if view is None:
