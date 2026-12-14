@@ -12,6 +12,12 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 [![MIT License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
+## [Watch the NorthStar demo on YouTube (2:20)](https://youtu.be/xGz1Nm8L2WQ)
+
+Follow a $3,000 software renewal from submission to approval. Watch n8n execution **#37** pause for a reviewer, then resume after the reviewer approves the claim. The walkthrough uses sample expense data and real Slack and email notifications.
+
+[0:27 — Wait node](https://youtu.be/xGz1Nm8L2WQ?t=27) · [0:34 — Slack and Resend](https://youtu.be/xGz1Nm8L2WQ?t=34) · [0:57 — Workflow resumes](https://youtu.be/xGz1Nm8L2WQ?t=57) · [1:04 — Audit trail](https://youtu.be/xGz1Nm8L2WQ?t=64)
+
 ---
 
 ## Table of Contents
